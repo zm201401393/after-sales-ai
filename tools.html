@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>工具智能推荐 · 售后 AI 诊断</title>
+<script>(function(){try{var t=localStorage.getItem('asa-theme');if(t)document.documentElement.setAttribute('data-theme',t);}catch(e){}})();</script>
+<link rel="stylesheet" href="assets/css/tokens.css">
+<link rel="stylesheet" href="assets/css/app.css">
+</head>
+<body>
+<div id="app"></div>
+
+<script src="assets/js/format.js"></script>
+<script src="assets/js/charts.js"></script>
+<script src="assets/js/ui.js"></script>
+<script src="data/tools.data.js"></script>
+<script>
+(function () {
+  var ASA = window.ASA, fmt = ASA.fmt, C = ASA.charts, ui = ASA.ui;
+  var T = ASA.data.tools;
+  var content = ui.renderShell('tools');
+  var toolByKey = {}; T.list.forEach(function (t) { toolByKey[t.key] = t; });
+
+  // 场景标签
+  var sceneHtml = T.scenes.map(function (s) {
+    return ui.badge(s.status, s.label + '（占 ' + s.pct + '%）');
+  }).join(' ');
+
+  // 组合套餐
+  var comboTools = T.combo.items.map(function (k) { return toolByKey[k]; });
+  var comboHtml =
+    '<div class="row-flex" style="gap:10px">' +
+    comboTools.map(function (t) { return '<span class="chip accent">' + t.icon + ' ' + t.name.split('（')[0] + '</span>'; }).join('') +
+    '</div><div style="font-size:12.5px;color:var(--good-text);font-weight:600;margin-top:10px">▲ ' + T.combo.effect + '</div>';
+
+  // 工具卡（可展开）
+  var dimLabel = { fit: '场景契合', speed: '见效速度', cost: '落地成本', roi: '投资回报' };
+  var toolsHtml = T.list.map(function (t, idx) {
+    var col = t.index >= 90 ? 'var(--good)' : t.index >= 80 ? 'var(--s1)' : 'var(--s3)';
+    var dims = ['fit', 'speed', 'cost', 'roi'].map(function (d) {
+      var v = t.scoreBreakdown[d];
+      return '<div class="score-dim"><span class="sd-name">' + dimLabel[d] + '</span>' +
+        '<div class="meter-track"><div class="meter-fill" style="width:' + v + '%;background:var(--s1)"></div></div>' +
+        '<span class="sd-val">' + v + '</span></div>';
+    }).join('');
+    var steps = '<ol class="steps">' + t.steps.map(function (s) { return '<li>' + fmt.esc(s) + '</li>'; }).join('') + '</ol>';
+    return '<div class="tool" data-key="' + t.key + '">' +
+      '<div class="t-ico">' + t.icon + '</div>' +
+      '<div class="t-body">' +
+      '<div class="row-flex"><span class="t-name">' + t.name + '</span><span class="chip">' + t.scene + '</span>' +
+      '<span class="spacer-x chip" style="cursor:pointer" data-toggle="' + t.key + '">详情 ▾</span></div>' +
+      '<div class="t-desc">' + t.desc + '</div>' +
+      '<div class="t-index"><span>推荐指数</span>' +
+      '<div class="meter-track"><div class="meter-fill" style="width:' + t.index + '%;background:' + col + '"></div></div>' +
+      '<b style="color:var(--text-1);font-variant-numeric:tabular-nums">' + t.index + '</b>' +
+      '<a class="link spacer-x" href="' + t.entryUrl + '" style="white-space:nowrap">' + t.entryText + '</a></div>' +
+      '<div class="expand-body" id="exp-' + t.key + '">' +
+      '<div class="grid g-2" style="gap:20px"><div><div style="font-size:12px;font-weight:650;margin-bottom:8px;color:var(--text-2)">推荐指数拆解</div>' + dims + '</div>' +
+      '<div><div style="font-size:12px;font-weight:650;margin-bottom:8px;color:var(--text-2)">使用步骤</div>' + steps +
+      '<div style="font-size:11.5px;color:var(--good-text);font-weight:600;margin-top:8px">▲ ' + fmt.esc(t.roi) + '</div></div></div>' +
+      '</div></div></div>';
+  }).join('');
+
+  content.innerHTML =
+    '<section class="fade-in">' +
+    '<div class="sec-head"><h2>售后工具智能推荐</h2>' +
+    '<span class="ai-tag">✦ 场景匹配</span>' +
+    '<span class="desc">针对当前售后场景，AI 匹配最合适的处置工具与入口。</span></div>' +
+    // 当前场景
+    '<div class="card" style="margin-bottom:16px"><div class="row-flex">' +
+    '<span style="font-size:13px;color:var(--text-2)">当前主要售后场景：</span>' + sceneHtml + '</div></div>' +
+    // 组合套餐
+    '<div class="card" style="margin-bottom:16px;border-left:3px solid var(--good)">' +
+    '<div class="row-flex"><p class="card-title" style="margin:0">🎯 ' + T.combo.title + '</p>' +
+    '<span class="spacer-x chip accent">AI 打包推荐</span></div>' +
+    '<p class="card-sub" style="margin:6px 0 12px">针对当前 TOP 问题组合使用，收益叠加</p>' + comboHtml + '</div>' +
+    // 匹配矩阵
+    '<div class="grid g-2">' +
+    '<div class="card"><p class="card-title">场景 × 工具匹配矩阵</p>' +
+    '<p class="card-sub">颜色越深匹配度越高（0-100），悬停看说明</p>' +
+    '<div id="heat" style="overflow-x:auto"></div></div>' +
+    '<div class="card"><p class="card-title">匹配度说明</p><p class="card-sub">AI 依据场景特征与工具能力打分</p>' +
+    '<div style="font-size:12.5px;color:var(--text-2);line-height:1.9">' +
+    '<p style="margin:0 0 8px">· <b>商品描述差异</b> 与「AI 协商」高度匹配（96）——可就描述落差快速协商补偿。</p>' +
+    '<p style="margin:0 0 8px">· <b>物流破损</b> 首选「破损理赔直通车」（95）——自动核验免举证。</p>' +
+    '<p style="margin:0 0 8px">· <b>尺码不符</b> 由「智能尺码助手」前置拦截（92）。</p>' +
+    '<p style="margin:0">· <b>客服响应</b> 由「AI 协商」+「全量质检」双管齐下（90/85）。</p></div></div>' +
+    '</div>' +
+    // 工具列表
+    '<p class="card-title" style="margin:22px 0 10px">推荐工具明细（点击「详情」展开评分与步骤）</p>' +
+    toolsHtml +
+    '<div class="foot">首选工具「AI 协商助手」可直接复用现有 <code>after-sales-system</code> 的协商 / 外呼能力。</div>' +
+    '</section>';
+
+  // 热力矩阵
+  function drawHeat() {
+    C.heatmapTable('#heat', {
+      rows: T.matrix.scenes, cols: T.matrix.tools,
+      value: function (r, c) { return T.matrix.match[r][c]; },
+      onHover: function (r, c, e) {
+        var sc = T.matrix.scenes.filter(function (x) { return x.key === r; })[0];
+        var tl = T.matrix.tools.filter(function (x) { return x.key === c; })[0];
+        ui.tip('<div class="tt-title">' + sc.label + ' × ' + tl.label + '</div>' +
+          '<div class="tt-row">匹配度<b>' + T.matrix.match[r][c] + '</b></div>', e);
+      }
+    });
+  }
+  drawHeat();
+  ui.onThemeChange(drawHeat);
+
+  // 展开/收起
+  content.addEventListener('click', function (e) {
+    var tg = e.target.closest('[data-toggle]');
+    if (!tg) return;
+    var body = document.getElementById('exp-' + tg.dataset.toggle);
+    var open = body.classList.toggle('open');
+    tg.textContent = open ? '收起 ▴' : '详情 ▾';
+  });
+})();
+</script>
+</body>
+</html>

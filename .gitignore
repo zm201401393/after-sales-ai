@@ -1,2 +1,6 @@
 analysis/
 research/
+_check.js
+_shot.js
+_shot-*.png
+node_modules/

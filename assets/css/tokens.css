@@ -1,0 +1,75 @@
+/* ============================================================
+   设计 Token —— 浅/深双主题，配色遵循 dataviz 无障碍规范
+   分类色为校验通过的固定顺序；状态色固定不随主题变。
+   ============================================================ */
+:root {
+  /* 中性 / 表面 —— 浅色 */
+  --page:        #f9f9f7;
+  --surface-1:   #ffffff;
+  --surface-2:   #fcfcfb;
+  --surface-3:   #f4f3ef;
+  --text-1:      #0b0b0b;
+  --text-2:      #52514e;
+  --muted:       #898781;
+  --grid:        #e1e0d9;
+  --baseline:    #c3c2b7;
+  --border:      rgba(11,11,11,0.10);
+  --border-2:    rgba(11,11,11,0.06);
+
+  /* 分类色（无障碍校验通过的顺序） */
+  --s1: #2a78d6;  /* 蓝 */
+  --s2: #eb6834;  /* 橙 */
+  --s3: #1baf7a;  /* 青绿 */
+  --s4: #eda100;  /* 黄 */
+  --s5: #e87ba4;  /* 品红 */
+
+  /* 状态色（固定，不随主题变） */
+  --good:     #0ca30c;
+  --warning:  #fab219;
+  --serious:  #ec835a;
+  --critical: #d03b3b;
+  --good-text: #006300;
+  /* 状态文字色（浅色下保证对比度） */
+  --good-ink:     #0a7a0a;
+  --warning-ink:  #9a6b00;
+  --serious-ink:  #a8471f;
+  --critical-ink: #b32c2c;
+
+  /* 顺序色（蓝，浅→深）——热力/根因占比 */
+  --seq-1:#cde2fb; --seq-2:#9ec5f4; --seq-3:#5598e7; --seq-4:#2a78d6; --seq-5:#184f95; --seq-6:#0d366b;
+
+  --shadow: 0 1px 2px rgba(11,11,11,.04), 0 4px 16px rgba(11,11,11,.04);
+  --shadow-lg: 0 4px 12px rgba(11,11,11,.08), 0 12px 32px rgba(11,11,11,.08);
+  --radius: 14px;
+  --radius-sm: 9px;
+  --font: system-ui, -apple-system, "Segoe UI", "Microsoft YaHei", sans-serif;
+  color-scheme: light;
+}
+
+:root[data-theme="dark"] {
+  --page:        #0d0d0d;
+  --surface-1:   #1a1a19;
+  --surface-2:   #222220;
+  --surface-3:   #2a2a28;
+  --text-1:      #ffffff;
+  --text-2:      #c3c2b7;
+  --muted:       #898781;
+  --grid:        #2c2c2a;
+  --baseline:    #383835;
+  --border:      rgba(255,255,255,0.10);
+  --border-2:    rgba(255,255,255,0.06);
+
+  --s1: #3987e5; --s2: #d95926; --s3: #199e70; --s4: #c98500; --s5: #d55181;
+
+  --good-text: #0ca30c;
+  --good-ink:     #0ca30c;
+  --warning-ink:  #fab219;
+  --serious-ink:  #ec835a;
+  --critical-ink: #e26a6a;
+
+  --seq-1:#0d366b; --seq-2:#184f95; --seq-3:#256abf; --seq-4:#3987e5; --seq-5:#86b6ef; --seq-6:#cde2fb;
+
+  --shadow: 0 1px 2px rgba(0,0,0,.3), 0 4px 20px rgba(0,0,0,.35);
+  --shadow-lg: 0 4px 12px rgba(0,0,0,.4), 0 16px 40px rgba(0,0,0,.5);
+  color-scheme: dark;
+}

@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>根因分析与下钻 · 售后 AI 诊断</title>
+<script>(function(){try{var t=localStorage.getItem('asa-theme');if(t)document.documentElement.setAttribute('data-theme',t);}catch(e){}})();</script>
+<link rel="stylesheet" href="assets/css/tokens.css">
+<link rel="stylesheet" href="assets/css/app.css">
+</head>
+<body>
+<div id="app"></div>
+
+<script src="assets/js/format.js"></script>
+<script src="assets/js/charts.js"></script>
+<script src="assets/js/ui.js"></script>
+<script src="data/root-cause.data.js"></script>
+<script>
+(function () {
+  var ASA = window.ASA, fmt = ASA.fmt, C = ASA.charts, ui = ASA.ui;
+  var RC = ASA.data.rootCause;
+  var content = ui.renderShell('rootcause');
+
+  // 下钻路径栈：每层存 { node, nodes(该层兄弟), label }
+  // path[0] = 虚拟根（L1 大类列表）
+  var path = [];
+
+  content.innerHTML =
+    '<section class="fade-in">' +
+    '<div class="sec-head"><h2>售后问题根因分析与改善建议</h2>' +
+    '<span class="ai-tag">✦ AI 归因 · 逐级可下钻</span>' +
+    '<span class="desc">从大类到细分再到证据，逐级定位问题，联动改善建议。</span></div>' +
+    // 目标指标横幅
+    '<div class="banner crit"><div class="row-flex">' +
+    ui.badge('critical', '指标异常') +
+    '<span style="font-weight:650;font-size:15px">' + RC.target.metric + ' 环比下降 ' + Math.abs(RC.target.deltaPct) + '%</span>' +
+    '<span class="chip">当前 ' + RC.target.value + '%</span><span class="chip">目标 ' + RC.target.targetValue + '%</span>' +
+    '<span class="spacer-x" style="font-size:12px;color:var(--muted)">AI 置信度 <b style="color:var(--text-1)">' + RC.target.confidence + '%</b> · 样本 ' + fmt.int(RC.target.sampleSize) + ' 单</span>' +
+    '</div></div>' +
+    // 面包屑
+    '<div class="crumbs" id="crumbs"></div>' +
+    // 主体：左下钻 / 右详情
+    '<div class="grid g-2">' +
+    '<div class="card"><p class="card-title" id="ddTitle"></p><p class="card-sub" id="ddSub"></p><div id="ddBars"></div></div>' +
+    '<div class="card" id="detailPane"></div>' +
+    '</div>' +
+    '<div class="disclaimer">* 根因由 AI 对差评/退款会话聚类归因，占比为该层级内的相对比重；每级标注置信度与样本量，支持追溯。</div>' +
+    '</section>';
+
+  function levelNodes() {
+    // 当前应展示的节点列表
+    if (path.length === 0) return RC.tree;
+    var last = path[path.length - 1].node;
+    return last.children || [];
+  }
+
+  function renderCrumbs() {
+    var html = '<span class="cb' + (path.length === 0 ? ' cur' : '') + '" data-i="-1">全部根因</span>';
+    path.forEach(function (p, i) {
+      html += '<span class="sep">›</span><span class="cb' + (i === path.length - 1 ? ' cur' : '') + '" data-i="' + i + '">' + p.node.name + '</span>';
+    });
+    var el = document.getElementById('crumbs');
+    el.innerHTML = html;
+    el.querySelectorAll('.cb').forEach(function (cb) {
+      cb.addEventListener('click', function () {
+        var i = parseInt(cb.dataset.i, 10);
+        path = i < 0 ? [] : path.slice(0, i + 1);
+        // 回到某层时，默认选中该层第一个
+        render();
+      });
+    });
+  }
+
+  function isLeaf(node) { return !node.children || node.children.length === 0; }
+
+  function renderBars(selectedId) {
+    var nodes = levelNodes();
+    var depth = path.length; // 0=L1, 1=L2, 2=leaf list...
+    document.getElementById('ddTitle').textContent =
+      depth === 0 ? '根因大类占比' : (path[path.length - 1].node.name + ' · 细分');
+    document.getElementById('ddSub').textContent =
+      depth === 0 ? 'AI 聚类 ' + fmt.int(RC.target.sampleSize) + ' 条差评/退款会话归因' :
+      '样本 ' + fmt.int(path[path.length - 1].node.count) + ' 条 · 置信度 ' + (path[path.length - 1].node.confidence || '—') + '%';
+
+    C.drilldownBar({
+      mount: '#ddBars',
+      selectedId: selectedId,
+      nodes: nodes.map(function (nd) {
+        return { id: nd.id, name: nd.name, pct: nd.pct, count: nd.count, hasChildren: !isLeaf(nd) };
+      }),
+      onSelect: function (picked) {
+        var node = nodes.filter(function (n) { return n.id === picked.id; })[0];
+        if (!isLeaf(node)) {
+          // 下钻一层
+          path.push({ node: node });
+          render();
+        } else {
+          // 叶子：仅刷新右侧详情（证据+建议）
+          renderDetail(node);
+          renderBars(node.id);
+        }
+      }
+    });
+  }
+
+  function renderDetail(node) {
+    var pane = document.getElementById('detailPane');
+    if (!node) {
+      pane.innerHTML = '<p class="card-title">改善建议与证据</p><p class="card-sub">从左侧选择一个可下钻项深入，或点开叶子节点查看证据。</p>' +
+        '<div style="color:var(--muted);font-size:13px;padding:30px 0;text-align:center">← 点击左侧条目开始下钻</div>';
+      return;
+    }
+    var evi = node.evidence;
+    var eviHtml = '';
+    if (evi) {
+      eviHtml =
+        '<p class="card-title" style="margin-top:18px">受影响 TOP SKU</p>' +
+        '<p class="card-sub">按影响度排序（该细分的问题集中度）</p>' +
+        evi.skus.map(function (s) {
+          return '<div class="evi-sku"><span class="sku-id">' + fmt.esc(s.sku) + '</span>' +
+            '<span class="sku-nm">' + fmt.esc(s.name) + '</span>' +
+            '<span class="sku-bar"><div class="meter-track"><div class="meter-fill" style="width:' + s.impact + '%;background:var(--s1)"></div></div></span>' +
+            '<span class="sku-val">' + s.impact + '</span></div>';
+        }).join('') +
+        '<p class="card-title" style="margin-top:18px">典型差评样本</p>' +
+        '<p class="card-sub">AI 标注情绪与关键词（高亮）</p>' +
+        evi.reviews.map(function (r) {
+          return '<div class="review"><div class="r-top">' +
+            '<span class="chip">' + fmt.esc(r.sentiment) + '</span>' +
+            r.keywords.map(function (k) { return '<span class="chip">' + fmt.esc(k) + '</span>'; }).join('') +
+            '</div><div class="r-text">' + fmt.highlight(r.text, r.keywords) + '</div></div>';
+        }).join('');
+    }
+    var advHtml = (node.advices || []).map(function (a) {
+      return '<div class="advice"><h4>' + a.icon + ' ' + fmt.esc(a.title) + ' <span class="chip">' + fmt.esc(a.tag) + '</span></h4>' +
+        '<p>' + fmt.esc(a.body) + '</p><span class="impact">▲ ' + fmt.esc(a.impact) + '</span>' +
+        '<a class="link" style="float:right;font-size:12px" href="tools.html">去处理 →</a></div>';
+    }).join('');
+
+    pane.innerHTML =
+      '<div class="row-flex"><p class="card-title" style="margin:0">' + fmt.esc(node.name) + ' · 改善建议</p>' +
+      '<span class="spacer-x">' + ui.badge('serious', '占比 ' + node.pct + '%') + '</span></div>' +
+      '<p class="card-sub">置信度 ' + (node.confidence || '—') + '% · 样本 ' + fmt.int(node.count) + ' 条</p>' +
+      advHtml + eviHtml;
+  }
+
+  function render() {
+    renderCrumbs();
+    var nodes = levelNodes();
+    // 若当前层第一个是叶子，默认选中并展示其详情；否则提示下钻
+    var firstLeaf = nodes.filter(function (n) { return isLeaf(n); })[0];
+    renderBars(firstLeaf ? firstLeaf.id : null);
+    renderDetail(firstLeaf || null);
+  }
+
+  render();
+})();
+</script>
+</body>
+</html>

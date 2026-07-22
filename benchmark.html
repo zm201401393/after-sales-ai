@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>行业标杆对比 · 售后 AI 诊断</title>
+<script>(function(){try{var t=localStorage.getItem('asa-theme');if(t)document.documentElement.setAttribute('data-theme',t);}catch(e){}})();</script>
+<link rel="stylesheet" href="assets/css/tokens.css">
+<link rel="stylesheet" href="assets/css/app.css">
+</head>
+<body>
+<div id="app"></div>
+
+<script src="assets/js/format.js"></script>
+<script src="assets/js/charts.js"></script>
+<script src="assets/js/ui.js"></script>
+<script src="data/benchmark.data.js"></script>
+<script>
+(function () {
+  var ASA = window.ASA, fmt = ASA.fmt, C = ASA.charts, ui = ASA.ui;
+  var B = ASA.data.benchmark;
+  var content = ui.renderShell('benchmark');
+
+  // 对比表
+  var tblHtml = B.gaps.slice().sort(function (a, b) { return b.gap - a.gap; }).map(function (g) {
+    var col = g.gap >= 38 ? 'var(--critical-ink)' : g.gap >= 30 ? 'var(--serious-ink)' : 'var(--warning-ink)';
+    var action = g.gap >= 38 ? '重点补齐' : g.gap >= 30 ? '优先改善' : '持续跟进';
+    return '<tr><td>' + g.name + '</td><td class="num">' + g.self + '</td><td class="num">' + g.top + '</td>' +
+      '<td class="num" style="color:' + col + ';font-weight:650">落后 ' + g.gap + '%</td>' +
+      '<td>' + action + '</td></tr>';
+  }).join('');
+
+  // 策略卡
+  var diffColor = { '低': 'good', '中': 'warning', '高': 'serious' };
+  var stratHtml = B.strategies.map(function (s, i) {
+    return '<div class="strat" data-strat="' + i + '">' +
+      '<div class="s-top"><span style="font-size:18px">' + s.icon + '</span><span class="s-name">' + s.name + '</span>' +
+      '<span class="spacer-x">' + ui.badge(diffColor[s.difficulty], '难度' + s.difficulty) + '</span></div>' +
+      '<p>' + s.brief + '</p>' +
+      '<div class="expand-body" id="strat-' + i + '">' +
+      '<div style="font-size:12.5px;color:var(--text-2);line-height:1.7;margin-bottom:8px">' + fmt.esc(s.detail) + '</div>' +
+      '<div style="font-size:12px"><b>适用场景：</b>' + fmt.esc(s.scene) + '</div>' +
+      '<div style="font-size:12px;color:var(--good-text);font-weight:600;margin-top:4px">▲ 预估效果：' + fmt.esc(s.effect) + '</div>' +
+      '</div>' +
+      '<div style="font-size:11px;color:var(--s1);margin-top:8px;font-weight:600" data-toggle-strat="' + i + '">展开详情 ▾</div>' +
+      '</div>';
+  }).join('');
+
+  content.innerHTML =
+    '<section class="fade-in">' +
+    '<div class="sec-head"><h2>行业标杆对比分析</h2>' +
+    '<span class="ai-tag">✦ 竞品对标</span>' +
+    '<span class="desc">拉取行业 Top 商家售后方案数据，多维比对并给出可参考策略。</span></div>' +
+    '<div class="row-flex" style="margin-bottom:16px"><span class="chip">对标对象：' + B.category + '</span></div>' +
+    // 雷达 + 差距
+    '<div class="grid g-2">' +
+    '<div class="card"><p class="card-title">多维能力对比</p><p class="card-sub">本店 vs 行业 Top（雷达越外越好）</p>' +
+    '<div id="radar" style="display:grid;place-items:center"></div>' +
+    '<div class="legend" style="justify-content:center">' +
+    '<span class="lg"><span class="sw" style="background:var(--s1)"></span>本店</span>' +
+    '<span class="lg"><span class="sw" style="background:var(--s2)"></span>行业 Top</span></div></div>' +
+    '<div class="card"><p class="card-title">差距分析</p><p class="card-sub">与 Top 商家的分维度差距（落后百分比）</p><div id="gaps"></div></div>' +
+    '</div>' +
+    // 对标趋势
+    '<div class="card mt16"><p class="card-title">满意度对标趋势（近 8 周）</p>' +
+    '<p class="card-sub">本店与行业 Top 均值差距随时间变化</p><div id="benchTrend"></div>' +
+    '<div class="legend"><span class="lg"><span class="sw line" style="background:var(--s1)"></span>本店</span>' +
+    '<span class="lg"><span class="sw line" style="background:var(--s2)"></span>行业 Top 均值</span></div></div>' +
+    // 对比表
+    '<div class="card mt16"><p class="card-title">分维度对比明细</p><p class="card-sub">本店值 / Top 值 / 差距 / 建议动作</p>' +
+    '<table class="tbl"><thead><tr><th>维度</th><th class="num">本店</th><th class="num">行业 Top</th><th class="num">差距</th><th>建议</th></tr></thead>' +
+    '<tbody>' + tblHtml + '</tbody></table></div>' +
+    // 策略库
+    '<div class="card mt16"><div class="row-flex"><p class="card-title" style="margin:0">可参考的优秀商家策略</p>' +
+    '<span class="spacer-x chip">AI 提炼 · 点击展开</span></div>' +
+    '<p class="card-sub" style="margin:6px 0 14px">来自同类目 Top 商家的公开可复用打法</p>' +
+    '<div class="grid g-3">' + stratHtml + '</div></div>' +
+    '<div class="foot">对标数据来自行业公开报道与平台榜单，为演示样例；落地前建议以你的真实业务基线校准。</div>' +
+    '</section>';
+
+  function drawRadar() {
+    C.radar('#radar', {
+      size: 300, r: 105, axes: B.axes,
+      series: [
+        { color: 'var(--s2)', data: B.top, fill: 0.12 },
+        { color: 'var(--s1)', data: B.self, fill: 0.16 }
+      ]
+    });
+  }
+  function drawGaps() { C.gapBar('#gaps', B.gaps); }
+  function drawTrend() {
+    var t = B.trend;
+    C.lineChart('#benchTrend', {
+      w: 640, h: 240, labels: t.labels,
+      yLeft: { min: 86, max: 97, ticks: 4, fmt: function (v) { return v.toFixed(0); } },
+      series: [
+        { name: '本店', color: 'var(--s1)', data: t.self, axis: 'left', dots: true, fmt: function (v) { return v.toFixed(1) + '%'; } },
+        { name: '行业 Top', color: 'var(--s2)', data: t.top, axis: 'left', dots: true, fmt: function (v) { return v.toFixed(1) + '%'; } }
+      ],
+      xTicks: t.labels.map(function (l, i) { return { i: i, label: l }; })
+    });
+  }
+  function drawAll() { drawRadar(); drawGaps(); drawTrend(); }
+  drawAll();
+  ui.onThemeChange(drawAll);
+
+  // 策略展开
+  content.addEventListener('click', function (e) {
+    var tg = e.target.closest('[data-toggle-strat]');
+    if (!tg) return;
+    e.stopPropagation();
+    var i = tg.dataset.toggleStrat;
+    var body = document.getElementById('strat-' + i);
+    var open = body.classList.toggle('open');
+    tg.textContent = open ? '收起 ▴' : '展开详情 ▾';
+  });
+})();
+</script>
+</body>
+</html>
