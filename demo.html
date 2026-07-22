@@ -1,0 +1,803 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>售后 AI 诊断助手 · Demo</title>
+<style>
+  :root {
+    /* 中性/表面 —— 浅色 */
+    --page:        #f9f9f7;
+    --surface-1:   #ffffff;
+    --surface-2:   #fcfcfb;
+    --text-1:      #0b0b0b;
+    --text-2:      #52514e;
+    --muted:       #898781;
+    --grid:        #e1e0d9;
+    --baseline:    #c3c2b7;
+    --border:      rgba(11,11,11,0.10);
+    --border-2:    rgba(11,11,11,0.06);
+    /* 分类色（无障碍校验通过的顺序） */
+    --s1: #2a78d6;  /* 蓝 */
+    --s2: #eb6834;  /* 橙 */
+    --s3: #1baf7a;  /* 青绿 */
+    --s4: #eda100;  /* 黄 */
+    /* 状态色（固定，不随主题变） */
+    --good:     #0ca30c;
+    --warning:  #fab219;
+    --serious:  #ec835a;
+    --critical: #d03b3b;
+    --good-text: #006300;
+    /* 顺序色（蓝，浅→深）用于根因占比 */
+    --seq-1: #cde2fb; --seq-2: #9ec5f4; --seq-3: #5598e7; --seq-4: #2a78d6; --seq-5: #184f95;
+    --shadow: 0 1px 2px rgba(11,11,11,.04), 0 4px 16px rgba(11,11,11,.04);
+    --radius: 14px;
+    --font: system-ui, -apple-system, "Segoe UI", "Microsoft YaHei", sans-serif;
+    color-scheme: light;
+  }
+  :root[data-theme="dark"] {
+    --page:        #0d0d0d;
+    --surface-1:   #1a1a19;
+    --surface-2:   #222220;
+    --text-1:      #ffffff;
+    --text-2:      #c3c2b7;
+    --muted:       #898781;
+    --grid:        #2c2c2a;
+    --baseline:    #383835;
+    --border:      rgba(255,255,255,0.10);
+    --border-2:    rgba(255,255,255,0.06);
+    --s1: #3987e5; --s2: #d95926; --s3: #199e70; --s4: #c98500;
+    --good-text: #0ca30c;
+    --seq-1:#104281; --seq-2:#184f95; --seq-3:#256abf; --seq-4:#3987e5; --seq-5:#86b6ef;
+    --shadow: 0 1px 2px rgba(0,0,0,.3), 0 4px 20px rgba(0,0,0,.35);
+    color-scheme: dark;
+  }
+
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; }
+  body {
+    font-family: var(--font);
+    background: var(--page);
+    color: var(--text-1);
+    font-size: 14px;
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+  }
+  .app { display: grid; grid-template-columns: 236px 1fr; min-height: 100vh; }
+
+  /* ---------- 侧栏 ---------- */
+  .sidebar {
+    background: var(--surface-1);
+    border-right: 1px solid var(--border);
+    padding: 20px 14px;
+    display: flex; flex-direction: column; gap: 4px;
+    position: sticky; top: 0; height: 100vh;
+  }
+  .brand { display: flex; align-items: center; gap: 10px; padding: 6px 10px 18px; }
+  .brand .logo {
+    width: 34px; height: 34px; border-radius: 9px;
+    background: linear-gradient(135deg, var(--s1), var(--s3));
+    display: grid; place-items: center; color: #fff; font-weight: 700; font-size: 16px;
+    flex-shrink: 0;
+  }
+  .brand .name { font-weight: 650; font-size: 15px; letter-spacing: .2px; }
+  .brand .sub { font-size: 11px; color: var(--muted); }
+  .nav-item {
+    display: flex; align-items: center; gap: 11px;
+    padding: 10px 12px; border-radius: 10px; cursor: pointer;
+    color: var(--text-2); font-size: 13.5px; user-select: none;
+    transition: background .15s, color .15s;
+  }
+  .nav-item .ico { width: 18px; text-align: center; font-size: 15px; opacity: .9; }
+  .nav-item .num { margin-left: auto; font-size: 11px; color: var(--muted);
+    background: var(--surface-2); border:1px solid var(--border-2); border-radius: 6px; padding: 1px 6px; }
+  .nav-item:hover { background: var(--surface-2); color: var(--text-1); }
+  .nav-item.active { background: color-mix(in srgb, var(--s1) 12%, transparent); color: var(--s1); font-weight: 600; }
+  .nav-item.active .num { color: var(--s1); border-color: color-mix(in srgb, var(--s1) 30%, transparent); }
+  .sidebar .spacer { flex: 1; }
+  .health {
+    margin-top: 10px; padding: 14px; border-radius: 12px;
+    background: var(--surface-2); border: 1px solid var(--border-2); text-align: center;
+  }
+  .health .score { font-size: 34px; font-weight: 700; line-height: 1; }
+  .health .label { font-size: 11.5px; color: var(--muted); margin-top: 4px; }
+  .health .ring { margin: 2px auto 8px; }
+
+  /* ---------- 主区 ---------- */
+  .main { min-width: 0; }
+  .topbar {
+    display: flex; align-items: center; gap: 14px;
+    padding: 16px 28px; background: var(--surface-1);
+    border-bottom: 1px solid var(--border); position: sticky; top: 0; z-index: 20;
+  }
+  .topbar h1 { font-size: 17px; margin: 0; font-weight: 650; }
+  .topbar .crumb { font-size: 12px; color: var(--muted); }
+  .topbar .right { margin-left: auto; display: flex; align-items: center; gap: 10px; }
+  .select, .btn {
+    font-family: var(--font); font-size: 13px; color: var(--text-1);
+    background: var(--surface-2); border: 1px solid var(--border);
+    border-radius: 9px; padding: 7px 12px; cursor: pointer; outline: none;
+  }
+  .select:hover, .btn:hover { border-color: var(--baseline); }
+  .btn.primary { background: var(--s1); color: #fff; border-color: transparent; font-weight: 600; }
+  .btn.primary:hover { filter: brightness(1.05); }
+  .content { padding: 24px 28px 60px; max-width: 1200px; }
+  .module { display: none; animation: fade .25s ease; }
+  .module.active { display: block; }
+  @keyframes fade { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+
+  .sec-head { display: flex; align-items: baseline; gap: 12px; margin: 4px 0 18px; }
+  .sec-head h2 { font-size: 20px; margin: 0; font-weight: 680; }
+  .sec-head .desc { font-size: 13px; color: var(--muted); }
+  .ai-tag {
+    display: inline-flex; align-items: center; gap: 5px; font-size: 11px; font-weight: 600;
+    color: var(--s1); background: color-mix(in srgb, var(--s1) 10%, transparent);
+    padding: 3px 9px; border-radius: 20px; border: 1px solid color-mix(in srgb, var(--s1) 22%, transparent);
+  }
+
+  .card {
+    background: var(--surface-1); border: 1px solid var(--border);
+    border-radius: var(--radius); padding: 18px; box-shadow: var(--shadow);
+  }
+  .grid { display: grid; gap: 16px; }
+  .g-4 { grid-template-columns: repeat(4, 1fr); }
+  .g-3 { grid-template-columns: repeat(3, 1fr); }
+  .g-2 { grid-template-columns: repeat(2, 1fr); }
+  @media (max-width: 980px) { .g-4 { grid-template-columns: repeat(2,1fr);} .g-3,.g-2{grid-template-columns:1fr;} }
+
+  /* KPI 卡 */
+  .kpi .top { display: flex; justify-content: space-between; align-items: flex-start; }
+  .kpi .k-label { font-size: 12.5px; color: var(--text-2); }
+  .kpi .k-val { font-size: 28px; font-weight: 700; margin: 6px 0 2px; letter-spacing: -.5px; }
+  .kpi .k-val small { font-size: 15px; font-weight: 600; color: var(--muted); margin-left: 1px; }
+  .delta { font-size: 12.5px; font-weight: 650; display: inline-flex; align-items: center; gap: 3px; }
+  .delta.up { color: var(--good-text); }
+  .delta.down { color: var(--critical); }
+  .kpi .spark { margin-top: 10px; }
+  .target-line { font-size: 11.5px; color: var(--muted); margin-top: 8px; display:flex; justify-content: space-between; }
+
+  /* meter */
+  .meter-track { height: 8px; border-radius: 5px; background: var(--surface-2); border:1px solid var(--border-2); overflow: hidden; }
+  .meter-fill { height: 100%; border-radius: 5px; }
+
+  /* 状态徽章 */
+  .badge { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; font-weight: 650;
+    padding: 3px 10px; border-radius: 20px; }
+  .badge .dot { width: 7px; height: 7px; border-radius: 50%; }
+  .badge.good     { color: var(--good);     background: color-mix(in srgb, var(--good) 13%, transparent); }
+  .badge.warning  { color: #9a6b00;         background: color-mix(in srgb, var(--warning) 20%, transparent); }
+  .badge.serious  { color: #a8471f;         background: color-mix(in srgb, var(--serious) 20%, transparent); }
+  .badge.critical { color: var(--critical); background: color-mix(in srgb, var(--critical) 13%, transparent); }
+  :root[data-theme="dark"] .badge.warning { color: var(--warning); }
+  :root[data-theme="dark"] .badge.serious { color: var(--serious); }
+
+  .card-title { font-size: 14.5px; font-weight: 650; margin: 0 0 2px; }
+  .card-sub { font-size: 12px; color: var(--muted); margin: 0 0 14px; }
+
+  /* 根因条 */
+  .rc-row { margin-bottom: 14px; }
+  .rc-row .rc-head { display: flex; justify-content: space-between; font-size: 13px; margin-bottom: 5px; }
+  .rc-row .rc-head .pct { font-weight: 650; font-variant-numeric: tabular-nums; }
+  .rc-bar { height: 22px; border-radius: 6px; display:flex; align-items:center; padding-left: 8px;
+    color:#fff; font-size: 11px; font-weight: 600; min-width: 26px; transition: width .6s ease; }
+
+  /* 建议 */
+  .advice { background: var(--surface-2); border: 1px solid var(--border-2); border-left: 3px solid var(--s3);
+    border-radius: 10px; padding: 14px 16px; margin-bottom: 12px; }
+  .advice h4 { margin: 0 0 6px; font-size: 13.5px; display: flex; align-items:center; gap: 8px; }
+  .advice p { margin: 0; font-size: 12.5px; color: var(--text-2); }
+  .advice .impact { font-size: 11.5px; color: var(--good-text); font-weight: 600; margin-top: 8px; display:inline-block; }
+  .chip { font-size: 10.5px; background: var(--surface-1); border:1px solid var(--border); border-radius: 6px;
+    padding: 1px 7px; color: var(--muted); font-weight: 600; }
+
+  /* 工具卡 */
+  .tool { display: flex; gap: 14px; align-items: flex-start; padding: 16px; border-radius: 12px;
+    background: var(--surface-2); border: 1px solid var(--border-2); margin-bottom: 12px; }
+  .tool .t-ico { width: 42px; height: 42px; border-radius: 11px; display: grid; place-items: center;
+    font-size: 20px; background: var(--surface-1); border: 1px solid var(--border); flex-shrink: 0; }
+  .tool .t-body { flex: 1; min-width: 0; }
+  .tool .t-name { font-weight: 650; font-size: 14px; }
+  .tool .t-desc { font-size: 12px; color: var(--text-2); margin: 3px 0 9px; }
+  .tool .t-index { display: flex; align-items: center; gap: 8px; font-size: 11.5px; color: var(--muted); }
+  .tool .t-index .meter-track { flex: 1; max-width: 160px; }
+
+  /* 对标策略卡 */
+  .strat { padding: 14px 16px; border-radius: 11px; background: var(--surface-2);
+    border: 1px solid var(--border-2); margin-bottom: 10px; }
+  .strat .s-top { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
+  .strat .s-name { font-weight: 650; font-size: 13.5px; }
+  .strat p { margin: 0; font-size: 12.5px; color: var(--text-2); }
+
+  /* 图例 */
+  .legend { display: flex; gap: 16px; flex-wrap: wrap; font-size: 12px; color: var(--text-2); margin-top: 4px; }
+  .legend .lg { display: inline-flex; align-items: center; gap: 6px; }
+  .legend .sw { width: 11px; height: 11px; border-radius: 3px; }
+  .legend .sw.line { height: 3px; border-radius: 2px; width: 16px; }
+
+  /* tooltip */
+  .tooltip { position: fixed; pointer-events: none; z-index: 100; background: var(--surface-1);
+    border: 1px solid var(--border); box-shadow: var(--shadow); border-radius: 9px; padding: 9px 11px;
+    font-size: 12px; opacity: 0; transition: opacity .1s; max-width: 220px; }
+  .tooltip .tt-title { font-weight: 650; margin-bottom: 5px; font-size: 12px; }
+  .tooltip .tt-row { display: flex; align-items: center; gap: 7px; margin: 2px 0; color: var(--text-2); }
+  .tooltip .tt-row .sw { width: 9px; height: 9px; border-radius: 2px; }
+  .tooltip .tt-row b { margin-left: auto; color: var(--text-1); font-variant-numeric: tabular-nums; }
+
+  svg text { font-family: var(--font); }
+  .foot { color: var(--muted); font-size: 11.5px; margin-top: 22px; text-align: center; }
+  .foot code { background: var(--surface-1); border:1px solid var(--border-2); padding: 1px 6px; border-radius: 5px; }
+  a.link { color: var(--s1); text-decoration: none; font-weight: 600; }
+  a.link:hover { text-decoration: underline; }
+</style>
+</head>
+<body>
+<div class="app">
+  <!-- ============ 侧栏 ============ -->
+  <aside class="sidebar">
+    <div class="brand">
+      <div class="logo">诊</div>
+      <div>
+        <div class="name">售后 AI 诊断</div>
+        <div class="sub">Diagnosis Copilot</div>
+      </div>
+    </div>
+    <div class="nav-item active" data-mod="m1"><span class="ico">◱</span> 智能指标看板 <span class="num">1</span></div>
+    <div class="nav-item" data-mod="m2"><span class="ico">⚕</span> 根因与改善 <span class="num">2</span></div>
+    <div class="nav-item" data-mod="m3"><span class="ico">⚠</span> 预警与风险 <span class="num">3</span></div>
+    <div class="nav-item" data-mod="m4"><span class="ico">⚙</span> 工具智能推荐 <span class="num">4</span></div>
+    <div class="nav-item" data-mod="m5"><span class="ico">◎</span> 行业标杆对比 <span class="num">5</span></div>
+    <div class="spacer"></div>
+    <div class="health">
+      <svg class="ring" width="72" height="72" viewBox="0 0 72 72">
+        <circle cx="36" cy="36" r="30" fill="none" stroke="var(--grid)" stroke-width="7"/>
+        <circle cx="36" cy="36" r="30" fill="none" stroke="var(--warning)" stroke-width="7"
+          stroke-linecap="round" stroke-dasharray="188.5" stroke-dashoffset="49"
+          transform="rotate(-90 36 36)"/>
+      </svg>
+      <div class="score">74<small style="font-size:15px;color:var(--muted)"> 分</small></div>
+      <div class="label">店铺售后健康分 · 预警</div>
+    </div>
+  </aside>
+
+  <!-- ============ 主区 ============ -->
+  <div class="main">
+    <div class="topbar">
+      <div>
+        <h1 id="page-title">智能指标分析看板</h1>
+        <div class="crumb">旗舰店 · 女装类目 · 数据截至 2026-07-22</div>
+      </div>
+      <div class="right">
+        <select class="select" id="store">
+          <option>🏬 XX 品牌旗舰店</option>
+          <option>XX 官方直营店</option>
+          <option>XX 奥莱店</option>
+        </select>
+        <select class="select" id="range">
+          <option>近 7 天</option>
+          <option selected>近 30 天</option>
+          <option>近 90 天</option>
+        </select>
+        <button class="btn" id="themeBtn" title="切换主题">◐ 主题</button>
+        <button class="btn primary" id="diagBtn">▶ 一键 AI 诊断</button>
+      </div>
+    </div>
+
+    <div class="content">
+      <!-- ========= 模块1 指标看板 ========= -->
+      <section class="module active" id="m1">
+        <div class="sec-head">
+          <h2>智能指标分析看板</h2>
+          <span class="ai-tag">✦ AI 实时监测</span>
+          <span class="desc">大模型自动解析店铺售后考核指标，实时呈现完成度与趋势。</span>
+        </div>
+
+        <div class="grid g-4" id="kpiRow"></div>
+
+        <div class="grid g-2" style="margin-top:16px;">
+          <div class="card">
+            <p class="card-title">核心指标趋势（近 30 天）</p>
+            <p class="card-sub">服务满意度与处理时效随时间变化，虚线为考核目标</p>
+            <div id="trend"></div>
+            <div class="legend">
+              <span class="lg"><span class="sw line" style="background:var(--s1)"></span>服务满意度 (%)</span>
+              <span class="lg"><span class="sw line" style="background:var(--s2)"></span>平均处理时效 (小时)</span>
+              <span class="lg"><span class="sw" style="background:var(--baseline);height:2px;width:16px;border-radius:1px"></span>考核目标</span>
+            </div>
+          </div>
+          <div class="card">
+            <p class="card-title">考核项完成度</p>
+            <p class="card-sub">对照平台考核红线，AI 标注达成状态</p>
+            <div id="meters"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ========= 模块2 根因 ========= -->
+      <section class="module" id="m2">
+        <div class="sec-head">
+          <h2>售后问题根因分析与改善建议</h2>
+          <span class="ai-tag">✦ AI 归因</span>
+          <span class="desc">对下滑指标深入拆解根因，输出可落地的改善动作。</span>
+        </div>
+
+        <div class="card" style="margin-bottom:16px; border-left: 3px solid var(--critical);">
+          <div style="display:flex; align-items:center; gap:12px; flex-wrap:wrap;">
+            <span class="badge critical"><span class="dot" style="background:var(--critical)"></span>指标异常</span>
+            <span style="font-weight:650; font-size:15px;">服务满意度 环比下降 8.2%</span>
+            <span class="chip">当前 89.1%</span><span class="chip">目标 95%</span>
+            <span style="margin-left:auto; font-size:12px; color:var(--muted);">AI 置信度 <b style="color:var(--text-1)">92%</b> · 样本 1,284 单</span>
+          </div>
+        </div>
+
+        <div class="grid g-2">
+          <div class="card">
+            <p class="card-title">根因占比拆解</p>
+            <p class="card-sub">AI 聚类 1,284 条差评 / 退款会话归因</p>
+            <div id="rootcause"></div>
+          </div>
+          <div class="card">
+            <p class="card-title">AI 改善建议 <span class="chip" style="color:var(--good-text)">按预估收益排序</span></p>
+            <p class="card-sub">每条建议附预估提升与落地入口</p>
+            <div id="advices"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ========= 模块3 预警 ========= -->
+      <section class="module" id="m3">
+        <div class="sec-head">
+          <h2>指标预警与风险预测</h2>
+          <span class="ai-tag">✦ 趋势外推</span>
+          <span class="desc">对滑坡趋势自动预警，预测触及考核红线的时间。</span>
+        </div>
+
+        <div class="grid g-3" id="riskCards"></div>
+
+        <div class="card" style="margin-top:16px;">
+          <p class="card-title">风险预测：退款自主完结率 触红线时间</p>
+          <p class="card-sub">实线为实际值，虚线为 AI 趋势外推；红色区域为考核红线以下</p>
+          <div id="predict"></div>
+          <div class="legend">
+            <span class="lg"><span class="sw line" style="background:var(--s1)"></span>实际值</span>
+            <span class="lg"><span class="sw line" style="background:var(--serious)"></span>AI 预测</span>
+            <span class="lg"><span class="sw" style="background:color-mix(in srgb,var(--critical) 22%,transparent);height:11px"></span>红线以下区</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- ========= 模块4 工具推荐 ========= -->
+      <section class="module" id="m4">
+        <div class="sec-head">
+          <h2>售后工具智能推荐</h2>
+          <span class="ai-tag">✦ 场景匹配</span>
+          <span class="desc">针对当前售后场景，AI 匹配最合适的处置工具与入口。</span>
+        </div>
+
+        <div class="card" style="margin-bottom:16px;">
+          <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
+            <span style="font-size:13px;color:var(--text-2)">当前主要售后场景：</span>
+            <span class="badge serious"><span class="dot" style="background:var(--serious)"></span>商品描述差异（占 48%）</span>
+            <span class="badge warning"><span class="dot" style="background:var(--warning)"></span>物流破损（占 21%）</span>
+            <span class="badge good"><span class="dot" style="background:var(--good)"></span>尺码不符（占 17%）</span>
+          </div>
+        </div>
+
+        <div id="tools"></div>
+      </section>
+
+      <!-- ========= 模块5 对标 ========= -->
+      <section class="module" id="m5">
+        <div class="sec-head">
+          <h2>行业标杆对比分析</h2>
+          <span class="ai-tag">✦ 竞品对标</span>
+          <span class="desc">拉取行业 Top 商家售后方案数据，多维度比对并给出可参考策略。</span>
+        </div>
+
+        <div class="grid g-2">
+          <div class="card">
+            <p class="card-title">多维能力对比</p>
+            <p class="card-sub">本店 vs 行业 Top 10% 均值（雷达越外越好）</p>
+            <div id="radar" style="display:grid;place-items:center;"></div>
+            <div class="legend" style="justify-content:center;">
+              <span class="lg"><span class="sw" style="background:var(--s1)"></span>本店</span>
+              <span class="lg"><span class="sw" style="background:var(--s2)"></span>行业 Top</span>
+            </div>
+          </div>
+          <div class="card">
+            <p class="card-title">差距分析</p>
+            <p class="card-sub">与 Top 商家的分维度差距（落后百分比）</p>
+            <div id="gaps"></div>
+          </div>
+        </div>
+
+        <div class="card" style="margin-top:16px;">
+          <p class="card-title">可参考的优秀商家策略 <span class="chip">AI 提炼</span></p>
+          <p class="card-sub">来自同类目 Top 商家的公开可复用打法</p>
+          <div class="grid g-3" id="strats"></div>
+        </div>
+      </section>
+
+      <div class="foot">
+        售后 AI 诊断助手 · 交互原型 Demo &nbsp;·&nbsp; 数据为演示样例 &nbsp;·&nbsp;
+        可对接现有 <code>after-sales-system</code> 的 AI 协商 / 外呼能力作为处置出口
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="tooltip" id="tip"></div>
+
+<script>
+/* ============ 数据 ============ */
+const DAYS = Array.from({length:30}, (_,i)=>i+1);
+const satisfaction = [95.2,94.8,95.1,94.6,94.9,94.2,93.8,94.0,93.5,93.1,92.8,93.0,92.4,92.1,91.8,92.0,91.3,90.9,91.1,90.5,90.2,89.9,90.1,89.6,89.4,89.8,89.2,89.5,89.0,89.1];
+const timeliness  = [4.1,4.0,4.2,4.3,4.1,4.4,4.6,4.5,4.7,4.9,5.0,4.8,5.1,5.3,5.2,5.4,5.6,5.5,5.7,5.9,6.1,6.0,6.2,6.4,6.3,6.5,6.6,6.4,6.7,6.8];
+
+const KPI = [
+  {label:"服务满意度", val:"89.1", unit:"%", delta:-8.2, target:"目标 95%", spark:satisfaction.slice(-14), color:"var(--s1)", inv:false},
+  {label:"平均处理时效", val:"6.8", unit:"h", delta:+65.9, target:"目标 ≤4h", spark:timeliness.slice(-14), color:"var(--s2)", inv:true},
+  {label:"退款自主完结率", val:"71.4", unit:"%", delta:-5.1, target:"目标 85%", spark:[80,79,78,77,76,75,74,74,73,72,72,71.8,71.5,71.4], color:"var(--s3)", inv:false},
+  {label:"纠纷升级率", val:"3.6", unit:"%", delta:+18.2, target:"目标 ≤2%", spark:[2.4,2.6,2.7,2.9,3.0,3.1,3.0,3.2,3.3,3.4,3.5,3.4,3.5,3.6], color:"var(--s4)", inv:true},
+];
+
+const METERS = [
+  {name:"服务满意度", cur:89.1, target:95, unit:"%", status:"warning"},
+  {name:"退款自主完结率", cur:71.4, target:85, unit:"%", status:"serious"},
+  {name:"处理时效达标率", cur:63, target:90, unit:"%", status:"critical"},
+  {name:"48h 响应率", cur:96.2, target:95, unit:"%", status:"good"},
+];
+
+const ROOTCAUSE = [
+  {name:"商品描述与实物差异", pct:48},
+  {name:"物流破损 / 包装不当", pct:21},
+  {name:"尺码 / 规格不符", pct:17},
+  {name:"客服响应慢", pct:9},
+  {name:"其他", pct:5},
+];
+
+const ADVICES = [
+  {icon:"📝", title:"优化商品详情页描述", body:"AI 检测到 48% 差评集中在「颜色 / 材质与实物不符」。建议对 TOP 30 SKU 补充实拍图、面料克重、色差说明。", impact:"预估满意度 +4.1pt", tag:"内容"},
+  {icon:"📦", title:"升级易碎品包装", body:"物流破损集中在陶瓷 / 玻璃类目。建议默认加气泡膜 + 加固箱，并在下单页标注「加固包装」。", impact:"预估破损投诉 -60%", tag:"履约"},
+  {icon:"📏", title:"上线智能尺码助手", body:"尺码不符占 17%。建议接入尺码推荐组件，依据历史退换数据给出个性化建议。", impact:"预估退货率 -2.3pt", tag:"工具"},
+  {icon:"⚡", title:"启用 AI 协商自动应答", body:"客服响应慢导致升级。可复用现有 AI 协商助手，对标准退款场景秒级首响。", impact:"预估时效 6.8h→2.1h", tag:"复用"},
+];
+
+const RISKS = [
+  {name:"处理时效达标率", status:"critical", cur:63, target:90, dev:-30, eta:"已触红线", trend:"持续恶化"},
+  {name:"退款自主完结率", status:"serious", cur:71.4, target:85, dev:-16, eta:"预计 11 天后触红线", trend:"缓慢下滑"},
+  {name:"服务满意度", status:"warning", cur:89.1, target:95, dev:-6.2, eta:"预计 23 天后触红线", trend:"下滑趋缓"},
+];
+
+const predActual = [80,78,76,75,74,73,72,71.4];
+const predFore   = [71.4,70.5,69.6,68.7,67.8,66.9,66.0,65.1,64.2];
+
+const TOOLS = [
+  {icon:"🤖", name:"AI 协商助手（外呼 + 会话）", desc:"针对「商品描述差异」类退款，自动协商方案 / 补偿，秒级首响。复用现有系统能力。", index:96, scene:"商品 / 服务", link:"打开协商中心 →"},
+  {icon:"💸", name:"极速退款 / 先行赔付", desc:"低客单、高信誉买家一键秒退，减少纠纷升级，对齐 Top 商家打法。", index:91, scene:"服务", link:"配置规则 →"},
+  {icon:"📦", name:"物流破损理赔直通车", desc:"破损场景自动核验并触发保险理赔，免除买家举证成本。", index:84, scene:"物流", link:"接入承运商 →"},
+  {icon:"📏", name:"智能尺码推荐组件", desc:"下单前拦截尺码不符退货，嵌入详情页 / 购物车。", index:78, scene:"商品", link:"安装组件 →"},
+];
+
+const RADAR_AXES = ["响应速度","满意度","自主完结","退款时效","主动服务","质检覆盖"];
+const radarSelf = [62,74,71,55,48,60];
+const radarTop  = [92,95,88,90,82,95];
+
+const GAPS = [
+  {name:"退款时效", gap:38.9},
+  {name:"主动服务", gap:41.5},
+  {name:"响应速度", gap:32.6},
+  {name:"质检覆盖", gap:36.8},
+  {name:"自主完结", gap:19.3},
+  {name:"满意度", gap:22.1},
+];
+
+const STRATS = [
+  {icon:"⚡", name:"极速退款", body:"Top 商家对信誉买家「仅退款秒到账」，纠纷升级率低至 0.8%。"},
+  {icon:"🎁", name:"主动补偿", body:"物流异常自动派券 + 道歉，把差评前置化解，满意度 +6pt。"},
+  {icon:"🔍", name:"100% 全量质检", body:"AI 质检全量会话，违规话术当日复盘，服务一致性显著提升。"},
+];
+
+/* ============ 工具函数 ============ */
+const $ = s => document.querySelector(s);
+const tip = $("#tip");
+function showTip(html, e){ tip.innerHTML = html; tip.style.opacity=1; moveTip(e); }
+function moveTip(e){
+  const pad=14; let x=e.clientX+pad, y=e.clientY+pad;
+  const r=tip.getBoundingClientRect();
+  if(x+r.width>innerWidth) x=e.clientX-r.width-pad;
+  if(y+r.height>innerHeight) y=e.clientY-r.height-pad;
+  tip.style.left=x+"px"; tip.style.top=y+"px";
+}
+function hideTip(){ tip.style.opacity=0; }
+function cssv(v){ return getComputedStyle(document.documentElement).getPropertyValue(v).trim(); }
+
+/* --- 迷你 sparkline --- */
+function sparkline(data, color, w=140, h=36){
+  const min=Math.min(...data), max=Math.max(...data), rng=(max-min)||1;
+  const step=w/(data.length-1);
+  const pts=data.map((d,i)=>[i*step, h-4-((d-min)/rng)*(h-8)]);
+  const path=pts.map((p,i)=>(i?'L':'M')+p[0].toFixed(1)+' '+p[1].toFixed(1)).join(' ');
+  const area=path+` L${w} ${h} L0 ${h} Z`;
+  const id='g'+Math.round(pts[0][1]*997%9999);
+  return `<svg width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">
+    <defs><linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="${color}" stop-opacity=".22"/>
+      <stop offset="1" stop-color="${color}" stop-opacity="0"/></linearGradient></defs>
+    <path d="${area}" fill="url(#${id})"/>
+    <path d="${path}" fill="none" stroke="${color}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+    <circle cx="${pts[pts.length-1][0].toFixed(1)}" cy="${pts[pts.length-1][1].toFixed(1)}" r="3" fill="${color}"/>
+  </svg>`;
+}
+
+/* --- 模块1: KPI --- */
+function renderKPI(){
+  $("#kpiRow").innerHTML = KPI.map(k=>{
+    const good = k.inv ? k.delta<0 : k.delta>0;
+    const arrow = k.delta>0?"▲":"▼";
+    return `<div class="card kpi">
+      <div class="top">
+        <span class="k-label">${k.label}</span>
+        <span class="delta ${good?'up':'down'}">${arrow} ${Math.abs(k.delta)}%</span>
+      </div>
+      <div class="k-val">${k.val}<small>${k.unit}</small></div>
+      <div class="spark">${sparkline(k.spark, k.color)}</div>
+      <div class="target-line"><span>${k.target}</span><span>环比上周期</span></div>
+    </div>`;
+  }).join("");
+}
+
+/* --- 模块1: 趋势折线（双系列 + 目标线 + hover 十字线） --- */
+function renderTrend(){
+  const w=560, h=260, pad={l:38,r:38,t:16,b:26};
+  const iw=w-pad.l-pad.r, ih=h-pad.t-pad.b;
+  const x=i=>pad.l+i/(DAYS.length-1)*iw;
+  // 左轴：满意度 85-96 ; 右轴：时效 3-8
+  const y1=v=>pad.t+ih-(v-85)/(96-85)*ih;
+  const y2=v=>pad.t+ih-(v-3)/(8-3)*ih;
+  const line=(arr,yf)=>arr.map((v,i)=>(i?'L':'M')+x(i).toFixed(1)+' '+yf(v).toFixed(1)).join(' ');
+  let grid='';
+  for(let g=0;g<=4;g++){ const yy=pad.t+g/4*ih; grid+=`<line x1="${pad.l}" y1="${yy}" x2="${w-pad.r}" y2="${yy}" stroke="var(--grid)" stroke-width="1"/>`; }
+  // 左轴刻度(满意度) 右轴刻度(时效)
+  let ax='';
+  for(let g=0;g<=4;g++){ const val=(96-g/4*(96-85)).toFixed(0); const yy=pad.t+g/4*ih;
+    ax+=`<text x="${pad.l-8}" y="${yy+3}" text-anchor="end" font-size="10" fill="var(--muted)">${val}</text>`; }
+  for(let g=0;g<=4;g++){ const val=(8-g/4*(8-3)).toFixed(0); const yy=pad.t+g/4*ih;
+    ax+=`<text x="${w-pad.r+8}" y="${yy+3}" text-anchor="start" font-size="10" fill="var(--muted)">${val}</text>`; }
+  // x 标签
+  [0,6,12,18,24,29].forEach(i=>{ ax+=`<text x="${x(i)}" y="${h-8}" text-anchor="middle" font-size="10" fill="var(--muted)">D${i+1}</text>`; });
+  // 目标线 满意度95 / 时效4
+  const tgt=`<line x1="${pad.l}" y1="${y1(95)}" x2="${w-pad.r}" y2="${y1(95)}" stroke="var(--baseline)" stroke-width="1.5" stroke-dasharray="5 4"/>`;
+
+  const svg=`<svg width="100%" viewBox="0 0 ${w} ${h}" id="trendSvg" style="max-width:100%">
+    ${grid}${ax}${tgt}
+    <path d="${line(satisfaction,y1)}" fill="none" stroke="var(--s1)" stroke-width="2.2" stroke-linejoin="round"/>
+    <path d="${line(timeliness,y2)}" fill="none" stroke="var(--s2)" stroke-width="2.2" stroke-linejoin="round"/>
+    <line id="tcross" x1="0" y1="${pad.t}" x2="0" y2="${pad.t+ih}" stroke="var(--baseline)" stroke-width="1" opacity="0"/>
+    <circle id="td1" r="4" fill="var(--s1)" stroke="var(--surface-1)" stroke-width="2" opacity="0"/>
+    <circle id="td2" r="4" fill="var(--s2)" stroke="var(--surface-1)" stroke-width="2" opacity="0"/>
+    <rect id="thit" x="${pad.l}" y="${pad.t}" width="${iw}" height="${ih}" fill="transparent"/>
+  </svg>`;
+  $("#trend").innerHTML=svg;
+  const svgEl=$("#trendSvg"), hit=$("#thit"), cross=$("#tcross"), d1=$("#td1"), d2=$("#td2");
+  hit.addEventListener('mousemove', e=>{
+    const rect=svgEl.getBoundingClientRect(); const sx=(e.clientX-rect.left)/rect.width*w;
+    let i=Math.round((sx-pad.l)/iw*(DAYS.length-1)); i=Math.max(0,Math.min(DAYS.length-1,i));
+    const px=x(i);
+    cross.setAttribute('x1',px); cross.setAttribute('x2',px); cross.setAttribute('opacity','1');
+    d1.setAttribute('cx',px); d1.setAttribute('cy',y1(satisfaction[i])); d1.setAttribute('opacity','1');
+    d2.setAttribute('cx',px); d2.setAttribute('cy',y2(timeliness[i])); d2.setAttribute('opacity','1');
+    showTip(`<div class="tt-title">第 ${i+1} 天</div>
+      <div class="tt-row"><span class="sw" style="background:var(--s1)"></span>满意度<b>${satisfaction[i].toFixed(1)}%</b></div>
+      <div class="tt-row"><span class="sw" style="background:var(--s2)"></span>处理时效<b>${timeliness[i].toFixed(1)}h</b></div>`, e);
+  });
+  hit.addEventListener('mouseleave', ()=>{ hideTip(); cross.setAttribute('opacity','0'); d1.setAttribute('opacity','0'); d2.setAttribute('opacity','0'); });
+}
+
+/* --- 模块1: meters --- */
+function renderMeters(){
+  const c={good:'var(--good)',warning:'var(--warning)',serious:'var(--serious)',critical:'var(--critical)'};
+  const lbl={good:'达标',warning:'预警',serious:'偏离较大',critical:'未达标'};
+  $("#meters").innerHTML = METERS.map(m=>{
+    const pct=Math.min(100, m.cur/m.target*100);
+    return `<div style="margin-bottom:16px">
+      <div style="display:flex;justify-content:space-between;font-size:13px;margin-bottom:6px">
+        <span>${m.name}</span>
+        <span><b style="font-variant-numeric:tabular-nums">${m.cur}${m.unit}</b>
+          <span style="color:var(--muted)"> / ${m.target}${m.unit}</span>
+          <span class="badge ${m.status}" style="margin-left:8px"><span class="dot" style="background:${c[m.status]}"></span>${lbl[m.status]}</span></span>
+      </div>
+      <div class="meter-track"><div class="meter-fill" style="width:${pct}%;background:${c[m.status]}"></div></div>
+    </div>`;
+  }).join("");
+}
+
+/* --- 模块2: 根因条（顺序蓝） --- */
+function renderRootcause(){
+  const seq=['var(--seq-5)','var(--seq-4)','var(--seq-3)','var(--seq-2)','var(--seq-1)'];
+  const max=Math.max(...ROOTCAUSE.map(r=>r.pct));
+  $("#rootcause").innerHTML = ROOTCAUSE.map((r,i)=>{
+    const dark = i<2;
+    return `<div class="rc-row">
+      <div class="rc-head"><span>${r.name}</span><span class="pct">${r.pct}%</span></div>
+      <div class="rc-bar" style="width:${r.pct/max*100}%;background:${seq[i]};color:${dark?'#fff':'var(--text-1)'}">${r.pct}%</div>
+    </div>`;
+  }).join("");
+}
+
+/* --- 模块2: 建议 --- */
+function renderAdvices(){
+  $("#advices").innerHTML = ADVICES.map(a=>`
+    <div class="advice">
+      <h4>${a.icon} ${a.title} <span class="chip">${a.tag}</span></h4>
+      <p>${a.body}</p>
+      <span class="impact">▲ ${a.impact}</span>
+      <a class="link" style="float:right;font-size:12px" href="#">去处理 →</a>
+    </div>`).join("");
+}
+
+/* --- 模块3: 风险卡 --- */
+function renderRisks(){
+  const c={good:'var(--good)',warning:'var(--warning)',serious:'var(--serious)',critical:'var(--critical)'};
+  const lbl={warning:'预警',serious:'风险',critical:'异常'};
+  $("#riskCards").innerHTML = RISKS.map(r=>`
+    <div class="card" style="border-top:3px solid ${c[r.status]}">
+      <div style="display:flex;justify-content:space-between;align-items:center">
+        <span class="card-title" style="margin:0">${r.name}</span>
+        <span class="badge ${r.status}"><span class="dot" style="background:${c[r.status]}"></span>${lbl[r.status]}</span>
+      </div>
+      <div style="font-size:26px;font-weight:700;margin:12px 0 2px">${r.cur}<small style="font-size:14px;color:var(--muted)">%</small></div>
+      <div style="font-size:12px;color:var(--muted)">目标 ${r.target}% · 偏离 <b style="color:${c[r.status]}">${r.dev}%</b></div>
+      <div style="margin-top:12px;padding-top:12px;border-top:1px solid var(--border-2);font-size:12.5px">
+        <div style="color:var(--text-2)">⏱ ${r.eta}</div>
+        <div style="color:var(--muted);margin-top:3px">趋势：${r.trend}</div>
+      </div>
+    </div>`).join("");
+}
+
+/* --- 模块3: 预测折线 --- */
+function renderPredict(){
+  const all=[...predActual, ...predFore.slice(1)];
+  const n=all.length, w=620,h=260,pad={l:38,r:20,t:16,b:26};
+  const iw=w-pad.l-pad.r, ih=h-pad.t-pad.b;
+  const x=i=>pad.l+i/(n-1)*iw;
+  const y=v=>pad.t+ih-(v-60)/(82-60)*ih;
+  const redline=85;
+  // 红线以下区域
+  const redY=y(redline);
+  let grid='';
+  for(let g=0;g<=4;g++){ const val=(82-g/4*(82-60)).toFixed(0); const yy=pad.t+g/4*ih;
+    grid+=`<line x1="${pad.l}" y1="${yy}" x2="${w-pad.r}" y2="${yy}" stroke="var(--grid)" stroke-width="1"/>
+    <text x="${pad.l-8}" y="${yy+3}" text-anchor="end" font-size="10" fill="var(--muted)">${val}</text>`; }
+  const aLine=predActual.map((v,i)=>(i?'L':'M')+x(i).toFixed(1)+' '+y(v).toFixed(1)).join(' ');
+  const fLine=predFore.map((v,i)=>(i?'L':'M')+x(predActual.length-1+i).toFixed(1)+' '+y(v).toFixed(1)).join(' ');
+  // 找到预测触红线的点
+  let crossIdx=-1;
+  for(let i=0;i<predFore.length;i++){ if(predFore[i]<redline){ crossIdx=predActual.length-1+i; break; } }
+  // 时间刻度
+  let xax='';
+  const labels=['今天','+3d','+6d','+9d','+12d','+16d'];
+  [0,3,6,9,12,16].forEach((i,k)=>{ if(i<n) xax+=`<text x="${x(i)}" y="${h-8}" text-anchor="middle" font-size="10" fill="var(--muted)">${labels[k]}</text>`; });
+  const svg=`<svg width="100%" viewBox="0 0 ${w} ${h}" style="max-width:100%">
+    <rect x="${pad.l}" y="${redY}" width="${iw}" height="${pad.t+ih-redY}" fill="var(--critical)" opacity="0.10"/>
+    ${grid}
+    <line x1="${pad.l}" y1="${redY}" x2="${w-pad.r}" y2="${redY}" stroke="var(--critical)" stroke-width="1.5" stroke-dasharray="5 4"/>
+    <text x="${w-pad.r}" y="${redY-6}" text-anchor="end" font-size="10" fill="var(--critical)" font-weight="600">考核红线 85%</text>
+    <path d="${aLine}" fill="none" stroke="var(--s1)" stroke-width="2.4" stroke-linejoin="round"/>
+    <path d="${fLine}" fill="none" stroke="var(--serious)" stroke-width="2.4" stroke-dasharray="6 4" stroke-linejoin="round"/>
+    ${predActual.map((v,i)=>`<circle cx="${x(i)}" cy="${y(v)}" r="3" fill="var(--s1)"/>`).join('')}
+    ${crossIdx>=0?`<circle cx="${x(crossIdx)}" cy="${y(predFore[crossIdx-predActual.length+1])}" r="6" fill="none" stroke="var(--critical)" stroke-width="2"/>
+      <text x="${x(crossIdx)}" y="${y(predFore[crossIdx-predActual.length+1])+22}" text-anchor="middle" font-size="11" fill="var(--critical)" font-weight="700">≈ +11 天触红线</text>`:''}
+  </svg>`;
+  $("#predict").innerHTML=svg;
+}
+
+/* --- 模块4: 工具 --- */
+function renderTools(){
+  $("#tools").innerHTML = TOOLS.map(t=>{
+    const col = t.index>=90?'var(--good)':t.index>=80?'var(--s1)':'var(--s3)';
+    return `<div class="tool">
+      <div class="t-ico">${t.icon}</div>
+      <div class="t-body">
+        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+          <span class="t-name">${t.name}</span>
+          <span class="chip">${t.scene}</span>
+        </div>
+        <div class="t-desc">${t.desc}</div>
+        <div class="t-index">
+          <span>推荐指数</span>
+          <div class="meter-track"><div class="meter-fill" style="width:${t.index}%;background:${col}"></div></div>
+          <b style="color:var(--text-1);font-variant-numeric:tabular-nums">${t.index}</b>
+        </div>
+      </div>
+      <a class="link" href="#" style="white-space:nowrap;align-self:center">${t.link}</a>
+    </div>`;
+  }).join("");
+}
+
+/* --- 模块5: 雷达 --- */
+function renderRadar(){
+  const size=300, cx=size/2, cy=size/2, R=105, n=RADAR_AXES.length;
+  const ang=i=>-Math.PI/2 + i/n*2*Math.PI;
+  const pt=(i,r)=>[cx+Math.cos(ang(i))*r, cy+Math.sin(ang(i))*r];
+  let rings='';
+  for(let g=1;g<=4;g++){ const r=R*g/4;
+    const poly=RADAR_AXES.map((_,i)=>pt(i,r).map(v=>v.toFixed(1)).join(',')).join(' ');
+    rings+=`<polygon points="${poly}" fill="none" stroke="var(--grid)" stroke-width="1"/>`;
+  }
+  let spokes='', labels='';
+  RADAR_AXES.forEach((a,i)=>{
+    const [ex,ey]=pt(i,R); spokes+=`<line x1="${cx}" y1="${cy}" x2="${ex.toFixed(1)}" y2="${ey.toFixed(1)}" stroke="var(--grid)" stroke-width="1"/>`;
+    const [lx,ly]=pt(i,R+22);
+    const anchor = Math.abs(lx-cx)<10?'middle':(lx>cx?'start':'end');
+    labels+=`<text x="${lx.toFixed(1)}" y="${(ly+3).toFixed(1)}" text-anchor="${anchor}" font-size="11" fill="var(--text-2)">${a}</text>`;
+  });
+  const poly=(data,col,fill)=>{
+    const p=data.map((v,i)=>pt(i,R*v/100).map(x=>x.toFixed(1)).join(',')).join(' ');
+    const dots=data.map((v,i)=>{const[px,py]=pt(i,R*v/100);return `<circle cx="${px.toFixed(1)}" cy="${py.toFixed(1)}" r="3.2" fill="${col}"/>`;}).join('');
+    return `<polygon points="${p}" fill="${col}" fill-opacity="${fill}" stroke="${col}" stroke-width="2"/>${dots}`;
+  };
+  $("#radar").innerHTML=`<svg width="${size+40}" height="${size}" viewBox="-20 0 ${size+40} ${size}">
+    ${rings}${spokes}${labels}
+    ${poly(radarTop,'var(--s2)',0.12)}
+    ${poly(radarSelf,'var(--s1)',0.16)}
+  </svg>`;
+}
+
+/* --- 模块5: 差距条 --- */
+function renderGaps(){
+  const max=Math.max(...GAPS.map(g=>g.gap));
+  $("#gaps").innerHTML = GAPS.sort((a,b)=>b.gap-a.gap).map(g=>{
+    const col = g.gap>=38?'var(--critical)':g.gap>=30?'var(--serious)':'var(--warning)';
+    return `<div class="rc-row">
+      <div class="rc-head"><span>${g.name}</span><span class="pct" style="color:${col}">落后 ${g.gap}%</span></div>
+      <div class="meter-track" style="height:14px"><div class="meter-fill" style="width:${g.gap/max*100}%;background:${col}"></div></div>
+    </div>`;
+  }).join("");
+}
+
+/* --- 模块5: 策略卡 --- */
+function renderStrats(){
+  $("#strats").innerHTML = STRATS.map(s=>`
+    <div class="strat">
+      <div class="s-top"><span style="font-size:18px">${s.icon}</span><span class="s-name">${s.name}</span></div>
+      <p>${s.body}</p>
+    </div>`).join("");
+}
+
+/* ============ 导航 & 主题 ============ */
+const TITLES={m1:"智能指标分析看板",m2:"售后问题根因分析",m3:"指标预警与风险预测",m4:"售后工具智能推荐",m5:"行业标杆对比分析"};
+document.querySelectorAll('.nav-item').forEach(it=>{
+  it.addEventListener('click',()=>{
+    const m=it.dataset.mod;
+    document.querySelectorAll('.nav-item').forEach(x=>x.classList.toggle('active',x===it));
+    document.querySelectorAll('.module').forEach(x=>x.classList.toggle('active',x.id===m));
+    $("#page-title").textContent=TITLES[m];
+    window.scrollTo({top:0,behavior:'smooth'});
+    if(m==='m1'){ renderTrend(); }
+    if(m==='m3'){ renderPredict(); }
+    if(m==='m5'){ renderRadar(); }
+  });
+});
+$("#themeBtn").addEventListener('click',()=>{
+  const cur=document.documentElement.getAttribute('data-theme');
+  document.documentElement.setAttribute('data-theme', cur==='dark'?'light':'dark');
+  // 重绘依赖 CSS 变量取色的图（sparkline/meter 用 var 直接生效，折线需重画拿新色）
+  renderTrend();
+  if($("#m3").classList.contains('active')) renderPredict();
+  if($("#m5").classList.contains('active')) renderRadar();
+});
+$("#diagBtn").addEventListener('click',()=>{
+  $("#diagBtn").textContent="✓ 诊断完成";
+  setTimeout(()=>$("#diagBtn").textContent="▶ 一键 AI 诊断",1800);
+});
+document.addEventListener('mousemove', e=>{ if(tip.style.opacity==="1") moveTip(e); });
+
+/* ============ 初始化 ============ */
+renderKPI(); renderTrend(); renderMeters();
+renderRootcause(); renderAdvices();
+renderRisks(); renderPredict();
+renderTools();
+renderRadar(); renderGaps(); renderStrats();
+</script>
+</body>
+</html>
